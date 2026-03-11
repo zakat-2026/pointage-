@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pointage Pro - Statistiques Avancées</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        :root {
+            --primary: #6366f1; --success: #22c55e; --danger: #ef4444; --warning: #f59e0b;
+            --dark: #1e293b; --bg: #f8fafc; --gray: #94a3b8;
+        }
+
+        * { box-sizing: border-box; font-family: 'Inter', sans-serif; }
+        body { background-color: var(--bg); color: var(--dark); margin: 0; padding: 20px; }
+        .container { max-width: 1150px; margin: auto; }
+
+        .card {
+            background: #fff; border-radius: 16px; padding: 20px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05); margin-bottom: 20px; border: 1px solid #e2e8f0;
+        }
+
+        .section-title { font-weight: 700; font-size: 1.1rem; margin-bottom: 15px; color: var(--primary); display: flex; align-items: center; gap: 10px; }
+
+        /* Form Grid */
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 15px; align-items: end; }
+        input, select { padding: 10px; border: 1.5px solid #e2e8f0; border-radius: 8px; font-size: 14px; width: 100%; outline: none; }
+
+        .absent-check { display: flex; align-items: center; gap: 5px; background: #fee2e2; padding: 8px; border-radius: 8px; cursor: pointer; font-weight: bold; color: var(--danger); font-size: 13px; }
+
+        /* Filter Section */
+        .filter-bar { display: flex; flex-wrap: wrap; gap: 10px; background: #f1f5f9; padding: 15px; border-radius: 12px; margin-bottom: 15px; align-items: center; }
+        .filter-group { display: flex; align-items: center; gap: 8px; }
+
+        /* Table */
+        .table-container { overflow-x: auto; border-radius: 12px; border: 1px solid #e2e8f0; background: white; }
+        table { width: 100%; border-collapse: collapse; min-width: 950px; }
+        th { background: #f8fafc; padding: 12px; text-align: left; font-size: 13px; color: #64748b; border-bottom: 2px solid #e2e8f0; }
+        td { padding: 12px; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+        
+        /* Summaries */
+        .summary-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; margin-top: 15px; }
+        .stat-card { background: var(--dark); color: white; padding: 15px; border-radius: 12px; text-align: center; }
+        .stat-card span { display: block; font-size: 12px; opacity: 0.8; margin-bottom: 5px; }
+        .stat-card b { font-size: 18px; }
+
+        .worker-btn { background: white; border: 1.5px solid #e2e8f0; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px; }
+        .worker-btn.selected { background: var(--primary); color: white; border-color: var(--primary); }
+
+        .diff-plus { color: var(--success); font-weight: bold; }
+        .diff-minus { color: var(--danger); font-weight: bold; }
+        .badge-detail { display: block; font-size: 10px; background: #e2e8f0; padding: 2px 4px; border-radius: 4px; margin-top: 2px; }
+
+        @media print { .no-print { display: none !important; } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card no-print">
+        <div class="section-title">👥 Employés & Nouveau Pointage</div>
+        <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+            <input type="text" id="wName" placeholder="Nom de l'employé...">
+            <button onclick="addW()" class="worker-btn" style="background:var(--dark); color:white">Ajouter</button>
+        </div>
+        <div id="wGrid" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:20px"></div>
+
+        <div class="form-grid">
+            <div><label>Date</label><input type="date" id="wDate"></div>
+            <div><label class="absent-check"><input type="checkbox" id="isAbsent" onchange="toggleAbsent()"> ❌ Absent</label></div>
+            <div id="targetDiv"><label>Objectif (H:M)</label><input type="time" id="wTargetTime" value="08:00"></div>
+            <div><label>Note</label><input type="text" id="wNote" placeholder="..."></div>
+        </div>
+
+        <div id="shiftsSection">
+            <div id="sBox"><div class="shift-row" style="display:flex; gap:5px; margin-bottom:5px"><input type="time" class="start-t"> <input type="time" class="end-t"></div></div>
+            <button onclick="addSR()" style="width:100%; cursor:pointer; padding:5px; margin-bottom:10px">+ Ajouter période</button>
+        </div>
+        <button onclick="save()" class="worker-btn" style="background:var(--success); color:white; width:100%; padding:12px">💾 Enregistrer la Journée</button>
+    </div>
+
+    <div class="card no-print">
+        <div class="section-title">🔍 Filtres du Rapport</div>
+        <div class="filter-bar">
+            <div class="filter-group">
+                <label>Employé:</label>
+                <select id="fWorker" onchange="render()" style="width:150px;"></select>
+            </div>
+            <div class="filter-group">
+                <label>Période:</label>
+                <select id="fPeriod" onchange="updatePeriodInputs()" style="width:150px;">
+                    <option value="month">Ce mois-ci</option>
+                    <option value="week">7 derniers jours</option>
+                    <option value="custom">Période personnalisée</option>
+                    <option value="all">Tout afficher</option>
+                </select>
+            </div>
+            <div id="customDates" style="display: none; gap:10px; align-items:center">
+                <input type="date" id="fStart" onchange="render()" style="width:140px">
+                <span>au</span>
+                <input type="date" id="fEnd" onchange="render()" style="width:140px">
+            </div>
+            <div style="margin-left:auto; display:flex; gap:10px">
+                <button onclick="downloadImg()" class="worker-btn" style="background:var(--info); color:white">🖼️ Image</button>
+                <button onclick="window.print()" class="worker-btn">🖨️ Imprimer</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="captureArea" class="card">
+        <h3 id="repHeader" style="margin-top:0">Rapport de Pointage</h3>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Nom</th>
+                        <th>Séances</th>
+                        <th>Réalisé</th>
+                        <th>Objectif</th>
+                        <th>Différence</th>
+                        <th class="no-print">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="logsT"></tbody>
+            </table>
+        </div>
+
+        <div class="summary-box">
+            <div class="stat-card"><span>Total Réalisé</span><b id="sumReal">0h</b></div>
+            <div class="stat-card"><span>Total Objectif</span><b id="sumTarget">0h</b></div>
+            <div class="stat-card" id="sumDiffBox"><span>Écart Total (+/-)</span><b id="sumDiff">0h</b></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let workers = JSON.parse(localStorage.getItem('v3_workers')) || [];
+    let logs = JSON.parse(localStorage.getItem('v3_logs')) || [];
+    let currentW = "";
+    let editId = null;
+
+    document.getElementById('wDate').valueAsDate = new Date();
+
+    function toggleAbsent() {
+        const isAbsent = document.getElementById('isAbsent').checked;
+        document.getElementById('shiftsSection').style.display = isAbsent ? "none" : "block";
+        document.getElementById('targetDiv').style.opacity = isAbsent ? "0.3" : "1";
+    }
+
+    function addW() {
+        const val = document.getElementById('wName').value.trim();
+        if (val && !workers.includes(val)) { workers.push(val); document.getElementById('wName').value=''; renderW(); }
+    }
+
+    function renderW() {
+        const grid = document.getElementById('wGrid');
+        const filter = document.getElementById('fWorker');
+        grid.innerHTML = '';
+        filter.innerHTML = '<option value="all">Tous</option>';
+        workers.forEach(w => {
+            const btn = document.createElement('div');
+            btn.className = `worker-btn ${currentW === w ? 'selected' : ''}`;
+            btn.innerHTML = `${w} <span style="color:red" onclick="remW(event,'${w}')">×</span>`;
+            btn.onclick = () => { currentW = w; renderW(); };
+            grid.appendChild(btn);
+            filter.innerHTML += `<option value="${w}">${w}</option>`;
+        });
+        localStorage.setItem('v3_workers', JSON.stringify(workers));
+    }
+
+    function remW(e, n) { e.stopPropagation(); if(confirm("Supprimer?")) { workers = workers.filter(x => x !== n); renderW(); } }
+
+    function addSR(s="", e="") {
+        const div = document.createElement('div');
+        div.style = "display:flex; gap:5px; margin-bottom:5px";
+        div.innerHTML = `<input type="time" class="start-t" value="${s}"> <input type="time" class="end-t" value="${e}"> <button onclick="this.parentElement.remove()">×</button>`;
+        document.getElementById('sBox').appendChild(div);
+    }
+
+    function updatePeriodInputs() {
+        const p = document.getElementById('fPeriod').value;
+        document.getElementById('customDates').style.display = (p === 'custom') ? 'flex' : 'none';
+        render();
+    }
+
+    function toM(t) { if(!t) return 0; let [h, m] = t.split(':').map(Number); return (h * 60) + m; }
+    function formatTime(mins) {
+        let abs = Math.abs(mins);
+        return `${Math.floor(abs/60)}h ${String(abs%60).padStart(2,'0')}m`;
+    }
+
+    function save() {
+        if (!currentW) return alert("Sélectionnez un employé!");
+        const date = document.getElementById('wDate').value;
+        const isAbsent = document.getElementById('isAbsent').checked;
+        const targetMins = isAbsent ? 0 : toM(document.getElementById('wTargetTime').value);
+        
+        let doneMins = 0, shifts = [];
+        if(!isAbsent) {
+            document.querySelectorAll('#sBox div').forEach(row => {
+                let s = row.querySelector('.start-t').value, e = row.querySelector('.end-t').value;
+                if(s && e) {
+                    let m1 = toM(s), m2 = toM(e);
+                    if(m2 <= m1) m2 += 1440;
+                    doneMins += (m2 - m1);
+                    shifts.push({s, e});
+                }
+            });
+        }
+
+        if(editId) logs = logs.filter(l => l.id !== editId);
+        logs.push({id: Date.now(), name: currentW, date, targetMins, totalMins: doneMins, shifts, isAbsent, note: document.getElementById('wNote').value});
+        localStorage.setItem('v3_logs', JSON.stringify(logs));
+        editId = null; render();
+    }
+
+    function render() {
+        const tbody = document.getElementById('logsT');
+        const fW = document.getElementById('fWorker').value;
+        const fP = document.getElementById('fPeriod').value;
+        tbody.innerHTML = '';
+        
+        let filtered = logs.sort((a,b) => new Date(a.date) - new Date(b.date));
+
+        // Filter by Worker
+        if(fW !== 'all') filtered = filtered.filter(l => l.name === fW);
+
+        // Filter by Date
+        const today = new Date();
+        if(fP === 'month') {
+            filtered = filtered.filter(l => new Date(l.date).getMonth() === today.getMonth() && new Date(l.date).getFullYear() === today.getFullYear());
+        } else if(fP === 'week') {
+            const weekAgo = new Date(); weekAgo.setDate(today.getDate() - 7);
+            filtered = filtered.filter(l => new Date(l.date) >= weekAgo);
+        } else if(fP === 'custom') {
+            const start = new Date(document.getElementById('fStart').value);
+            const end = new Date(document.getElementById('fEnd').value);
+            if(start && end) filtered = filtered.filter(l => {
+                let d = new Date(l.date);
+                return d >= start && d <= end;
+            });
+        }
+
+        let sR = 0, sT = 0;
+        filtered.forEach(l => {
+            sR += l.totalMins; sT += l.targetMins;
+            let diff = l.totalMins - l.targetMins;
+            tbody.innerHTML += `
+                <tr>
+                    <td>${l.date}</td>
+                    <td><b>${l.name}</b></td>
+                    <td>${l.isAbsent ? '-' : l.shifts.map(s => `<span class="badge-detail">${s.s}-${s.e}</span>`).join('')}</td>
+                    <td>${l.isAbsent ? 'Absent' : formatTime(l.totalMins)}</td>
+                    <td>${l.isAbsent ? '-' : formatTime(l.targetMins)}</td>
+                    <td class="${diff>0?'diff-plus':(diff<0?'diff-minus':'')}">${l.isAbsent?'-':(diff>0?'+':'')+formatTime(diff)}</td>
+                    <td class="no-print">
+                        <button onclick="editL(${l.id})">✏️</button>
+                        <button onclick="delL(${l.id})">×</button>
+                    </td>
+                </tr>`;
+        });
+
+        document.getElementById('sumReal').innerText = formatTime(sR);
+        document.getElementById('sumTarget').innerText = formatTime(sT);
+        let sD = sR - sT;
+        document.getElementById('sumDiff').innerText = (sD > 0 ? '+' : '') + formatTime(sD);
+        document.getElementById('sumDiffBox').style.background = sD >= 0 ? 'var(--success)' : 'var(--danger)';
+    }
+
+    function editL(id) {
+        const l = logs.find(x => x.id === id);
+        editId = id; currentW = l.name;
+        document.getElementById('wDate').value = l.date;
+        document.getElementById('isAbsent').checked = l.isAbsent;
+        toggleAbsent();
+        if(!l.isAbsent) {
+            document.getElementById('sBox').innerHTML = '';
+            l.shifts.forEach(s => addSR(s.s, s.e));
+        }
+        renderW(); window.scrollTo(0,0);
+    }
+
+    function delL(id) { if(confirm("Supprimer?")) { logs = logs.filter(x => x.id !== id); localStorage.setItem('v3_logs', JSON.stringify(logs)); render(); } }
+
+    function downloadImg() {
+        const area = document.getElementById('captureArea');
+        html2canvas(area).then(canvas => {
+            const link = document.createElement('a');
+            link.download = `Rapport.png`;
+            link.href = canvas.toDataURL();
+            link.click();
+        });
+    }
+
+    renderW(); render();
+</script>
+</body>
+</html>
